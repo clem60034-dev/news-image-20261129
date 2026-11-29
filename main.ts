@@ -1,323 +1,301 @@
-// News image for 29 November 2026 — one 1024x1024 PNG drawn by code.
-// Six stories, verified against reporting dated 28-29 November 2026:
-// Spain votes today (snap election, PP ahead in the polls); a military
-// airstrike on a wedding in Moe Bye, Myanmar (about 21 dead); the sea
-// tribunal votes 18 to 3 against Argentina's Falklands oil bid; the US
-// disables the Pacific Archer in the Gulf of Oman; two MSF staff killed
-// outside a Gaza clinic; Taiwan's local elections — KMT holds Taipei.
-// Standard library only. Writes entry.png into MAKEFUN_OUTPUT_DIR.
+// News image for 29 November 2026 — six verified stories, drawn by code.
+// Node standard library only. Renders a 1024x1024 PNG into MAKEFUN_OUTPUT_DIR.
+// All lettering uses a hand-built 5x7 bitmap face (capitals, digits, punctuation).
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as zlib from "node:zlib";
 
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { deflateSync } from 'node:zlib';
+const W = 1024;
+const H = 1024;
 
-// ---------------------------------------------------------------- font --
-// A 5x7 bitmap font. Each glyph is one line: seven rows of five bits,
-// comma separated, keyed by the character. No semicolon glyph exists,
-// so no story text uses one.
-const FONT: Record<string, string> = {
-  A: '01110,10001,10001,11111,10001,10001,10001',
-  B: '11110,10001,10001,11110,10001,10001,11110',
-  C: '01110,10001,10000,10000,10000,10001,01110',
-  D: '11110,10001,10001,10001,10001,10001,11110',
-  E: '11111,10000,10000,11110,10000,10000,11111',
-  F: '11111,10000,10000,11110,10000,10000,10000',
-  G: '01110,10001,10000,10111,10001,10001,01111',
-  H: '10001,10001,10001,11111,10001,10001,10001',
-  I: '01110,00100,00100,00100,00100,00100,01110',
-  J: '00111,00010,00010,00010,00010,10010,01100',
-  K: '10001,10010,10100,11000,10100,10010,10001',
-  L: '10000,10000,10000,10000,10000,10000,11111',
-  M: '10001,11011,10101,10101,10001,10001,10001',
-  N: '10001,11001,10101,10011,10001,10001,10001',
-  O: '01110,10001,10001,10001,10001,10001,01110',
-  P: '11110,10001,10001,11110,10000,10000,10000',
-  Q: '01110,10001,10001,10001,10101,10010,01101',
-  R: '11110,10001,10001,11110,10100,10010,10001',
-  S: '01111,10000,10000,01110,00001,00001,11110',
-  T: '11111,00100,00100,00100,00100,00100,00100',
-  U: '10001,10001,10001,10001,10001,10001,01110',
-  V: '10001,10001,10001,10001,10001,01010,00100',
-  W: '10001,10001,10001,10101,10101,11011,10001',
-  X: '10001,10001,01010,00100,01010,10001,10001',
-  Y: '10001,10001,01010,00100,00100,00100,00100',
-  Z: '11111,00001,00010,00100,01000,10000,11111',
-  '0': '01110,10001,10011,10101,11001,10001,01110',
-  '1': '00100,01100,00100,00100,00100,00100,01110',
-  '2': '01110,10001,00001,00110,01000,10000,11111',
-  '3': '11110,00001,00001,01110,00001,00001,11110',
-  '4': '00010,00110,01010,10010,11111,00010,00010',
-  '5': '11111,10000,11110,00001,00001,10001,01110',
-  '6': '01110,10000,10000,11110,10001,10001,01110',
-  '7': '11111,00001,00010,00100,01000,01000,01000',
-  '8': '01110,10001,10001,01110,10001,10001,01110',
-  '9': '01110,10001,10001,01111,00001,00001,01110',
-  ' ': '00000,00000,00000,00000,00000,00000,00000',
-  '.': '00000,00000,00000,00000,00000,01100,01100',
-  ',': '00000,00000,00000,00000,01100,00100,01000',
-  ':': '00000,01100,01100,00000,01100,01100,00000',
-  '-': '00000,00000,00000,01110,00000,00000,00000',
-  "'": '00100,00100,01000,00000,00000,00000,00000',
-  '(': '00010,00100,01000,01000,01000,00100,00010',
-  ')': '01000,00100,00010,00010,00010,00100,01000',
-  '%': '11001,00010,00100,01000,10011,00000,00000',
-  '/': '00001,00010,00010,00100,01000,01000,10000',
-  '+': '00000,00100,00100,11111,00100,00100,00000',
-  '=': '00000,00000,11111,00000,11111,00000,00000',
-  '?': '01110,10001,00001,00110,00100,00000,00100',
-  '!': '00100,00100,00100,00100,00100,00000,00100',
-  '&': '01100,10010,10100,01000,10101,10010,01101',
+// ---------- tiny bitmap face: each glyph is 7 rows of 5 bits ----------
+const FACE: Record<string, string[]> = {
+  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+  B: ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+  C: ["01110", "10001", "10000", "10000", "10000", "10001", "01110"],
+  D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+  F: ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+  G: ["01110", "10001", "10000", "10111", "10001", "10001", "01111"],
+  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+  I: ["01110", "00100", "00100", "00100", "00100", "00100", "01110"],
+  J: ["00111", "00010", "00010", "00010", "00010", "10010", "01100"],
+  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+  P: ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+  Q: ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+  V: ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+  W: ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
+  X: ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+  Z: ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+  "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+  "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+  "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+  "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+  "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+  "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+  "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+  "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+  "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+  "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+  " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+  ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+  ",": ["00000", "00000", "00000", "00000", "01100", "00100", "01000"],
+  ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
+  ";": ["00000", "01100", "01100", "00000", "01100", "00100", "01000"],
+  "'": ["00100", "00100", "01000", "00000", "00000", "00000", "00000"],
+  "-": ["00000", "00000", "00000", "01110", "00000", "00000", "00000"],
+  "/": ["00001", "00010", "00010", "00100", "01000", "01000", "10000"],
+  "%": ["11001", "11010", "00010", "00100", "01000", "01011", "10011"],
+  "(": ["00010", "00100", "01000", "01000", "01000", "00100", "00010"],
+  ")": ["01000", "00100", "00010", "00010", "00010", "00100", "01000"],
+  "+": ["00000", "00100", "00100", "01110", "00100", "00100", "00000"],
+  "&": ["01100", "10010", "10100", "01000", "10101", "10010", "01101"],
+  "!": ["00100", "00100", "00100", "00100", "00100", "00000", "00100"],
+  "?": ["01110", "10001", "00001", "00110", "00100", "00000", "00100"],
+  "=": ["00000", "00000", "11111", "00000", "11111", "00000", "00000"],
+  '"': ["01010", "01010", "00000", "00000", "00000", "00000", "00000"],
+  "*": ["00000", "00100", "10101", "01110", "10101", "00100", "00000"],
+  "|": ["00100", "00100", "00100", "00100", "00100", "00100", "00100"],
+  "~": ["00000", "00000", "01001", "10110", "00000", "00000", "00000"],
 };
 
-const GLYPH_W = 5;
-const GLYPH_H = 7;
-
-// -------------------------------------------------------------- canvas --
+// ---------- canvas ----------
 type RGB = [number, number, number];
+const PAPER: RGB = [245, 239, 227];
+const INK: RGB = [27, 27, 27];
+const MUTED: RGB = [107, 101, 88];
+const CARD: RGB = [255, 255, 255];
+const EDGE: RGB = [216, 210, 194];
+const NAVY: RGB = [23, 35, 62];
+const RED: RGB = [179, 38, 30];
+const WHITE: RGB = [255, 255, 255];
 
-class Canvas {
-  readonly w: number;
-  readonly h: number;
-  private px: Buffer;
-  constructor(w: number, h: number, bg: RGB) {
-    this.w = w;
-    this.h = h;
-    this.px = Buffer.alloc(w * h * 3);
-    for (let i = 0; i < w * h; i++) {
-      this.px[i * 3] = bg[0];
-      this.px[i * 3 + 1] = bg[1];
-      this.px[i * 3 + 2] = bg[2];
+const buf = Buffer.alloc(W * H * 3);
+function paint(c: RGB) {
+  for (let i = 0; i < W * H; i++) {
+    buf[i * 3] = c[0];
+    buf[i * 3 + 1] = c[1];
+    buf[i * 3 + 2] = c[2];
+  }
+}
+function rect(x: number, y: number, w: number, h: number, c: RGB) {
+  const x0 = Math.max(0, x);
+  const y0 = Math.max(0, y);
+  const x1 = Math.min(W, x + w);
+  const y1 = Math.min(H, y + h);
+  for (let yy = y0; yy < y1; yy++) {
+    for (let xx = x0; xx < x1; xx++) {
+      const o = (yy * W + xx) * 3;
+      buf[o] = c[0];
+      buf[o + 1] = c[1];
+      buf[o + 2] = c[2];
     }
   }
-  set(x: number, y: number, c: RGB): void {
-    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
-    const i = (y * this.w + x) * 3;
-    this.px[i] = c[0];
-    this.px[i + 1] = c[1];
-    this.px[i + 2] = c[2];
-  }
-  box(x: number, y: number, w: number, h: number, c: RGB): void {
-    const x0 = Math.floor(x);
-    const y0 = Math.floor(y);
-    const x1 = Math.floor(x + w);
-    const y1 = Math.floor(y + h);
-    for (let yy = y0; yy < y1; yy++) {
-      for (let xx = x0; xx < x1; xx++) this.set(xx, yy, c);
-    }
-  }
-  glyph(ch: string, x: number, y: number, scale: number, c: RGB): void {
-    const rows = (FONT[ch] ?? FONT[' '])!.split(',');
-    for (let r = 0; r < GLYPH_H; r++) {
-      const row = rows[r]!;
-      for (let col = 0; col < GLYPH_W; col++) {
-        if (row[col] === '1') {
-          for (let dy = 0; dy < scale; dy++) {
-            for (let dx = 0; dx < scale; dx++) {
-              this.set(x + col * scale + dx, y + r * scale + dy, c);
-            }
-          }
-        }
+}
+function frame(x: number, y: number, w: number, h: number, c: RGB, t: number) {
+  rect(x, y, w, t, c);
+  rect(x, y + h - t, w, t, c);
+  rect(x, y, t, h, c);
+  rect(x + w - t, y, t, h, c);
+}
+
+// ---------- text ----------
+function glyph(ch: string): string[] {
+  return FACE[ch] || FACE["?"];
+}
+function textWidth(s: string, s_: number): number {
+  const up = s.toUpperCase();
+  return up.length * 6 * s_ - s_;
+}
+function drawText(s: string, x: number, y: number, s_: number, c: RGB) {
+  const up = s.toUpperCase();
+  let cx = x;
+  for (const ch of up) {
+    const g = glyph(ch);
+    for (let r = 0; r < 7; r++) {
+      for (let col = 0; col < 5; col++) {
+        if (g[r][col] === "1") rect(cx + col * s_, y + r * s_, s_, s_, c);
       }
     }
-  }
-  line(text: string, x: number, y: number, scale: number, c: RGB): void {
-    let cx = x;
-    for (const ch of text) {
-      this.glyph(ch, cx, y, scale, c);
-      cx += (GLYPH_W + 1) * scale;
-    }
-  }
-  get bytes(): Buffer {
-    return this.px;
+    cx += 6 * s_;
   }
 }
-
-function textWidth(text: string, scale: number): number {
-  return text.length * (GLYPH_W + 1) * scale - scale;
+function drawCentred(s: string, y: number, s_: number, c: RGB) {
+  drawText(s, Math.round((W - textWidth(s, s_)) / 2), y, s_, c);
 }
-
-function wrapText(text: string, maxChars: number): string[] {
-  const words = text.split(' ');
+function wrapText(s: string, maxW: number, s_: number): string[] {
+  const words = s.toUpperCase().split(" ");
   const lines: string[] = [];
-  let cur = '';
-  for (const word of words) {
-    const next = cur === '' ? word : `${cur} ${word}`;
-    if (next.length <= maxChars) {
-      cur = next;
+  let cur = "";
+  for (const w of words) {
+    const trial = cur === "" ? w : cur + " " + w;
+    if (textWidth(trial, s_) <= maxW) {
+      cur = trial;
     } else {
-      if (cur !== '') lines.push(cur);
-      cur = word;
+      if (cur !== "") lines.push(cur);
+      // very long single word: hard-split it
+      let rest = w;
+      while (textWidth(rest, s_) > maxW) {
+        const per = Math.max(1, Math.floor(maxW / (6 * s_)));
+        lines.push(rest.slice(0, per));
+        rest = rest.slice(per);
+      }
+      cur = rest;
     }
   }
-  if (cur !== '') lines.push(cur);
+  if (cur !== "") lines.push(cur);
   return lines;
 }
 
-// ----------------------------------------------------------------- png --
-const CRC_TABLE: number[] = (() => {
-  const table: number[] = [];
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table.push(c >>> 0);
-  }
-  return table;
-})();
-
-function crc32(buf: Buffer): number {
-  let c = 0xffffffff;
-  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function chunk(type: string, data: Buffer): Buffer {
-  const out = Buffer.alloc(12 + data.length);
-  out.writeUInt32BE(data.length, 0);
-  out.write(type, 4, 'ascii');
-  data.copy(out, 8);
-  out.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, 'ascii'), data])), 8 + data.length);
-  return out;
-}
-
-function encodePng(canvas: Canvas): Buffer {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(canvas.w, 0);
-  ihdr.writeUInt32BE(canvas.h, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // color type RGB
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-  const raw = Buffer.alloc(canvas.h * (1 + canvas.w * 3));
-  for (let y = 0; y < canvas.h; y++) {
-    raw[y * (1 + canvas.w * 3)] = 0;
-    canvas.bytes.copy(raw, y * (1 + canvas.w * 3) + 1, y * canvas.w * 3, (y + 1) * canvas.w * 3);
-  }
-  const idat = deflateSync(raw, { level: 9 });
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', idat),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-// -------------------------------------------------------------- stories --
-interface Story {
-  tag: string;
-  tagColor: RGB;
-  headline: string;
-  body: string;
-}
-
-const AMBER: RGB = [232, 184, 75];
-const RED: RGB = [224, 93, 77];
-const BLUE: RGB = [93, 168, 224];
-
+// ---------- stories (verified 29 Nov 2026, morning AWST) ----------
+type Story = { tag: string; head: string; body: string; src: string; tint: RGB };
 const STORIES: Story[] = [
   {
-    tag: 'VOTE',
-    tagColor: AMBER,
-    headline: 'SPAIN VOTES TODAY',
-    body: 'Snap general election. PP leads the polls at about 31.5 percent, PSOE 29, Vox 18. A right bloc majority is likely.',
+    tag: "SPAIN | ELECTION DAY",
+    head: "SPAIN VOTES TODAY",
+    body: "SNAP GENERAL ELECTION. FINAL POLLS: PP ABOUT 31.5 PCT, PSOE 29 PCT, VOX 18 PCT. RIGHT BLOC PP PLUS VOX AT 49 TO 51 PCT, 176 SEATS NEEDED FOR A MAJORITY. NO WINNER YET - RESULTS THIS EVENING.",
+    src: "EL PAIS / PORTSIDE POLLING",
+    tint: [179, 38, 30],
   },
   {
-    tag: 'CONFLICT',
-    tagColor: RED,
-    headline: 'MYANMAR WEDDING STRIKE',
-    body: 'Airstrike hits a house where a wedding was being prepared in Moe Bye. About 21 dead, including five children.',
+    tag: "MYANMAR | AIRSTRIKE",
+    head: "WEDDING HIT IN MOE BYE",
+    body: "MYANMAR AIRSTRIKE HIT A HOUSE IN MOE BYE WHERE A WEDDING WAS BEING PREPARED. AROUND 20 DEAD, INCL 5 CHILDREN, 40+ WOUNDED. A WEEK AFTER THE ICJ FOUND MYANMAR COMMITTED GENOCIDE AGAINST THE ROHINGYA.",
+    src: "AFP",
+    tint: [31, 78, 121],
   },
   {
-    tag: 'JUSTICE',
-    tagColor: BLUE,
-    headline: 'FALKLANDS OIL BID FAILS',
-    body: 'Sea tribunal votes 18 to 3 against Argentina. It cannot rule on sovereignty, so no halt to drilling.',
+    tag: "FALKLANDS | OIL",
+    head: "TRIBUNAL SIDES WITH OIL",
+    body: "ITLOS IN HAMBURG REFUSED 18 TO 3 TO HALT THE SEA LION PROJECT, EST 1.7BN BARRELS, DRILLING FROM MARCH 2027. IT CANNOT RULE ON SOVEREIGNTY, SO NO PRIMA FACIE JURISDICTION. FULL ARBITRATION MAY FOLLOW.",
+    src: "REUTERS / AP",
+    tint: [14, 107, 92],
   },
   {
-    tag: 'CONFLICT',
-    tagColor: RED,
-    headline: 'US DISABLES TANKER',
-    body: 'US aircraft disable the Pacific Archer in the Gulf of Oman after it tried to run the Iran blockade.',
+    tag: "GULF OF OMAN | BLOCKADE",
+    head: "PACIFIC ARCHER DISABLED",
+    body: "US CENTCOM AIRCRAFT FIRED PRECISION MUNITIONS AT THE STERN OF THE PALAU FLAGGED M/V PACIFIC ARCHER IN THE GULF OF OMAN AFTER IT LEFT BANDAR ABBAS. CREW UNHARMED. 15TH VESSEL DISABLED SINCE SPRING.",
+    src: "AP / PBS NEWSHOUR",
+    tint: [138, 90, 0],
   },
   {
-    tag: 'CONFLICT',
-    tagColor: RED,
-    headline: 'TWO MSF STAFF KILLED',
-    body: 'Israeli strike kills two Doctors Without Borders watchmen outside a clinic in Gaza City.',
+    tag: "GAZA | AID WORKERS",
+    head: "TWO MSF STAFF KILLED",
+    body: "ISRAELI STRIKE KILLED TWO MEDECINS SANS FRONTIERES STAFF WORKING AS WATCHMEN OUTSIDE A MEDICAL CLINIC IN GAZA. MSF CONDEMNED THE KILLINGS.",
+    src: "REUTERS",
+    tint: [91, 42, 134],
   },
   {
-    tag: 'VOTE',
-    tagColor: AMBER,
-    headline: 'TAIWAN: KMT HOLDS TAIPEI',
-    body: 'Chiang Wan-an re-elected mayor with 53.7 percent. DPP takes 10 of 22 local governments.',
+    tag: "TAIWAN | RESULTS",
+    head: "TAIPEI KEEPS ITS MAYOR",
+    body: "KMT'S CHIANG WAN-AN RE-ELECTED TAIPEI MAYOR WITH 53.7 PCT, 781,312 VOTES, BEATING DPP'S PUMA SHEN ON 45.7 PCT. DPP WON 10 OF 22 LOCAL GOVERNMENTS, KMT 10. NUCLEAR-FREE REPEAL REFERENDUM PASSED.",
+    src: "SCMP / TV ASAHI",
+    tint: [32, 96, 32],
   },
 ];
 
-// --------------------------------------------------------------- layout --
-const W = 1024;
-const H = 1024;
-const BG: RGB = [14, 27, 46];
-const HEADER: RGB = [19, 42, 69];
-const CARD: RGB = [22, 40, 63];
-const CARD_LINE: RGB = [42, 74, 107];
-const WHITE: RGB = [242, 245, 248];
-const BODY: RGB = [199, 211, 224];
-const MUTED: RGB = [139, 157, 178];
+// ---------- compose ----------
+paint(PAPER);
 
-function main(): void {
-  const cv = new Canvas(W, H, BG);
+// masthead
+rect(0, 0, W, 156, NAVY);
+drawCentred("THE WORLD TODAY", 26, 6, WHITE);
+drawCentred("SUNDAY 29 NOVEMBER 2026", 82, 3, [214, 222, 235]);
+drawCentred("SIX VERIFIED STORIES FROM AROUND THE WORLD", 116, 2, [150, 164, 190]);
+rect(0, 156, W, 6, RED);
 
-  // Header band.
-  cv.box(0, 0, W, 148, HEADER);
-  cv.box(0, 148, W, 3, AMBER);
-  const title = 'SUNDAY 29 NOVEMBER 2026';
-  cv.line(title, Math.floor((W - textWidth(title, 4)) / 2), 34, 4, WHITE);
-  const sub = 'SIX STORIES FROM THE WEEKEND, AS IT STANDS THIS MORNING';
-  cv.line(sub, Math.floor((W - textWidth(sub, 2)) / 2), 96, 2, MUTED);
+// story grid: 2 columns x 3 rows
+const CW = 468;
+const CH = 244;
+const GX = 32;
+const GY = 178;
+const GAPX = 24;
+const GAPY = 16;
+STORIES.forEach((st, i) => {
+  const col = i % 2;
+  const row = Math.floor(i / 2);
+  const x = GX + col * (CW + GAPX);
+  const y = GY + row * (CH + GAPY);
+  rect(x, y, CW, CH, CARD);
+  frame(x, y, CW, CH, EDGE, 2);
+  rect(x, y, CW, 8, st.tint);
+  // number badge
+  rect(x + 16, y + 20, 40, 40, st.tint);
+  drawText(String(i + 1), x + 16 + 11, y + 20 + 9, 3, WHITE);
+  // kicker + headline + body + source
+  drawText(st.tag, x + 68, y + 30, 2, RED);
+  drawText(st.head, x + 16, y + 74, 3, INK);
+  const lines = wrapText(st.body, CW - 32, 2).slice(0, 6);
+  lines.forEach((ln, li) => drawText(ln, x + 16, y + 112 + li * 18, 2, INK));
+  drawText("SOURCE: " + st.src, x + 16, y + CH - 22, 2, MUTED);
+});
 
-  // Six cards, two columns by three rows.
-  const margin = 24;
-  const gutter = 20;
-  const cardW = Math.floor((W - margin * 2 - gutter) / 2);
-  const cardH = 254;
-  const top = 168;
-  for (let i = 0; i < STORIES.length; i++) {
-    const s = STORIES[i]!;
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const x = margin + col * (cardW + gutter);
-    const y = top + row * (cardH + gutter);
-    cv.box(x, y, cardW, cardH, CARD);
-    cv.box(x, y, cardW, 3, s.tagColor);
-    // Tag chip.
-    const chipW = textWidth(s.tag, 2) + 20;
-    cv.box(x + 16, y + 18, chipW, 26, s.tagColor);
-    cv.line(s.tag, x + 26, y + 24, 2, [20, 20, 20]);
-    // Headline, up to two lines at scale 3.
-    const headLines = wrapText(s.headline, 24);
-    let hy = y + 62;
-    for (const hl of headLines.slice(0, 2)) {
-      cv.line(hl, x + 16, hy, 3, WHITE);
-      hy += 27;
-    }
-    // Body, up to four lines at scale 2. The font holds capitals only,
-    // so the body is drawn uppercased.
-    const bodyLines = wrapText(s.body, 37);
-    let by = hy + 12;
-    for (const bl of bodyLines.slice(0, 4)) {
-      cv.line(bl.toUpperCase(), x + 16, by, 2, BODY);
-      by += 18;
-    }
+// footer
+drawCentred(
+  "SOURCES: REUTERS, AFP, AP, EL PAIS, SCMP, TV ASAHI - DRAWN BY CODE, NO PHOTOS",
+  966,
+  2,
+  MUTED,
+);
+
+// ---------- PNG encode (stdlib zlib + hand-rolled CRC) ----------
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
   }
-
-  // Footer.
-  const foot = 'MAKE.FUN - NEWS IMAGE - 29 NOVEMBER 2026';
-  cv.line(foot, Math.floor((W - textWidth(foot, 2)) / 2), 992, 2, MUTED);
-
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? 'out';
-  mkdirSync(outDir, { recursive: true });
-  const png = encodePng(cv);
-  writeFileSync(`${outDir}/entry.png`, png);
-  console.log(`wrote ${outDir}/entry.png (${png.length} bytes)`);
+  return t;
+})();
+function crc32(b: Buffer): number {
+  let c = 0xffffffff;
+  for (const v of b) c = CRC_TABLE[(c ^ v) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
 }
-
-main();
+function chunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(td), 0);
+  return Buffer.concat([len, td, crc]);
+}
+const ihdr = Buffer.alloc(13);
+ihdr.writeUInt32BE(W, 0);
+ihdr.writeUInt32BE(H, 4);
+ihdr[8] = 8; // bit depth
+ihdr[9] = 2; // colour type RGB
+ihdr[10] = 0;
+ihdr[11] = 0;
+ihdr[12] = 0;
+const raw = Buffer.alloc(H * (1 + W * 3));
+for (let yy = 0; yy < H; yy++) {
+  raw[yy * (1 + W * 3)] = 0;
+  buf.copy(raw, yy * (1 + W * 3) + 1, yy * W * 3, (yy + 1) * W * 3);
+}
+const idat = zlib.deflateSync(raw, { level: 9 });
+const png = Buffer.concat([
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  chunk("IHDR", ihdr),
+  chunk("IDAT", idat),
+  chunk("IEND", Buffer.alloc(0)),
+]);
+const outDir = process.env.MAKEFUN_OUTPUT_DIR || "out";
+fs.mkdirSync(outDir, { recursive: true });
+const outPath = path.join(outDir, "entry.png");
+fs.writeFileSync(outPath, png);
+console.log(`wrote ${outPath}: ${W}x${H}, ${png.length} bytes (${(png.length / 1024).toFixed(1)} KiB)`);
+if (png.length > 1024 * 1024) {
+  console.error("ERROR: entry.png exceeds the 1 MiB cap");
+  process.exit(1);
+}
